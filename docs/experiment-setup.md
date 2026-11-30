@@ -440,7 +440,7 @@ isopycnal target densities ranging from 24.05 to 28.12 (sigma units).
 | `relax` | `1` | Activate lateral boundary nudging (0=F, 1=T) |
 | `trcrlx` | `1` | Activate lateral boundary tracer nudging (0=F, 1=T) |
 | `priver` | `1` | Rivers as precipitation (0=F, 1=T) |
-| `epmass` | `0` | Treat E-P as mass exchange (0=F, 1=T) |
+| `epmass` | `0` | How surface freshwater fluxes (rivers, P−E, sea ice) enter the ocean. 0 = virtual salt flux using the local surface salinity (loses freshwater where the surface is fresh). −1 = virtual salt flux with a fixed reference salinity (`vsfsal` = 34.8 psu in `mod_cb_arrays.F90`); freshwater is conserved, needs `mlflag` = 1, 5 or 6. 1 = real volume flux (needs `btrlfr` = 1). 2 = rivers as real volume flux, the rest virtual (with a domain-wide offset that removes the river volume). |
 
 **Incremental update**
 
