@@ -2222,8 +2222,32 @@
       call blkinl(trcrlx,'trcrlx')
       call blkini(priver,'priver')
 !
-! --- 'epmass' = E-P mass exchange flag (0=no,1=yes,2=river)
+! --- 'epmass' = E-P mass exchange flag (0=no,1=yes,2=river,-1=no with fixed ref. S)
       call blkini(epmass,'epmass')
+      if     (epmass.lt.-1 .or. epmass.gt.2) then
+        if (mnproc.eq.1) then
+        write(lp,'(/ a /)') 'error - epmass must be -1, 0, 1 or 2'
+        call flush(lp)
+        endif !1st tile
+        call xcstop('(blkdat)')
+               stop '(blkdat)'
+      elseif (epmass.eq.-1 .and. &
+              .not.(mxlkpp .or. mxlmy .or. mxlgiss)) then
+        if (mnproc.eq.1) then
+        write(lp,'(/ a /)') &
+          'error - epmass=-1 needs a k-profile mixed layer (mlflag=1,5,6)'
+        call flush(lp)
+        endif !1st tile
+        call xcstop('(blkdat)')
+               stop '(blkdat)'
+      elseif (epmass.eq.-1) then
+        if (mnproc.eq.1) then
+        write(lp,'(/ a,f6.2,a /)') &
+          'epmass=-1: virtual salt flux with fixed reference salinity', &
+          vsfsal,' psu'
+        call flush(lp)
+        endif !1st tile
+      endif
 !
       if (mnproc.eq.1) then
       write(lp,*)

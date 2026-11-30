@@ -1147,7 +1147,7 @@
                                impData( 5)%p(i+i0,j+j0) !Ice Freezing/Melting Heat Flux
 #if defined(NERSC_saltflux)
                 sflice(i,j) =  impData( 6)%p(i+i0,j+j0)*1.e3 - &
-                               impData( 7)%p(i+i0,j+j0)*saln(i,j,1,n)
+                               impData( 7)%p(i+i0,j+j0)*merge(vsfsal,saln(i,j,1,n),epmass.lt.0)
 ! NEED TO CHECK which is right
 #else
                 sflice(i,j) =  impData( 6)%p(i+i0,j+j0)*1.e3
@@ -1495,7 +1495,7 @@
 #if defined (NERSC_saltflux)
 !virtual salt flux - which is right?
             util1(i,j) = impData( 6)%p(i+i0,j+j0)*1.e3 - &
-                         impData( 7)%p(i+i0,j+j0)*saln(i,j,1,n)
+                         impData( 7)%p(i+i0,j+j0)*merge(vsfsal,saln(i,j,1,n),epmass.lt.0)
 #else
             util1(i,j) = -impData( 7)%p(i+i0,j+j0)  !water flux
 #endif

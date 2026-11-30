@@ -286,7 +286,7 @@
       smn=.5*(saln(i,j,1,m)+saln(i,j,1,n))
       dsgdt=dsigdt(tmn,smn)
       buoyfl=-g*svref*(dsigds(tmn,smn)* &
-           (-wtrflx(i,j)*saln(i,j,1,n)+salflx(i,j))*svref+ &
+           (-wtrflx(i,j)*merge(vsfsal,saln(i,j,1,n),epmass.lt.0)+salflx(i,j))*svref+ &
                        dsgdt          *surflx(i,j) *svref/spcifh)
 !
 ! - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -425,7 +425,7 @@
           vsflx(i)=(salflx(i,j)- &
                     (wtrflx(i,j)-rivflx(i,j))*saln(i,j,1,n))
         else !water flux treated as a virtual salt flux
-          vsflx(i)=(salflx(i,j)-wtrflx(i,j)*saln(i,j,1,n))
+          vsflx(i)=(salflx(i,j)-wtrflx(i,j)*merge(vsfsal,saln(i,j,1,n),epmass.lt.0))
         endif
 ! --- store (pnew - pold) in 'sdot'.
 ! --- don't allow mixed layer to get too deep or too shallow.

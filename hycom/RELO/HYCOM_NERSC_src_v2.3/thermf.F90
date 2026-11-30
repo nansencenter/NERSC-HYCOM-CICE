@@ -221,13 +221,13 @@
         do j=1,jj
           do i=1,ii
             if (SEA_P) then
-              if     (epmass.eq.0) then
-                util3(i,j) = wtrflx(i,j)*saln(i,j,1,n)*scp2(i,j)
+              if     (epmass.le.0) then
+                util3(i,j) = wtrflx(i,j)*merge(vsfsal,saln(i,j,1,n),epmass.lt.0)*scp2(i,j)
               else !river only as mass exchange
                 util3(i,j) = (wtrflx(i,j)-rivflx(i,j))* &
                              saln(i,j,1,n)*scp2(i,j)
               endif
-              util4(i,j) = saln(i,j,1,n)*scp2(i,j)
+              util4(i,j) = merge(vsfsal,saln(i,j,1,n),epmass.lt.0)*scp2(i,j)
             endif
           enddo !i
         enddo !j
@@ -323,15 +323,15 @@
         do j=1,jj
           do i=1,ii
             if (SEA_P) then
-              if     (epmass.eq.0) then
+              if     (epmass.le.0) then
                 util5(i,j) = wtrflx(i,j)
               else !river only as mass exchange
                 util5(i,j) = wtrflx(i,j)-rivflx(i,j)
               endif
-              util2(i,j) =     util5(i,j)*saln(i,j,1,n)*scp2(i,j)
+              util2(i,j) =     util5(i,j)*merge(vsfsal,saln(i,j,1,n),epmass.lt.0)*scp2(i,j)
               util3(i,j) = max(util5(i,j)-emptgt,0.0)* &
-                                          saln(i,j,1,n)*scp2(i,j)
-              util4(i,j) =                saln(i,j,1,n)*scp2(i,j)
+                           merge(vsfsal,saln(i,j,1,n),epmass.lt.0)*scp2(i,j)
+              util4(i,j) = merge(vsfsal,saln(i,j,1,n),epmass.lt.0)*scp2(i,j)
             endif
           enddo !i
         enddo !j
