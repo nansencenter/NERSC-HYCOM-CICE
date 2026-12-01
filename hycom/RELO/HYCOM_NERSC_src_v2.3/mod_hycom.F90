@@ -1145,15 +1145,9 @@
                 fswice(i,j) =  impData( 4)%p(i+i0,j+j0) !Solar Heat Flux thru Ice to Ocean
                 flxice(i,j) =  fswice(i,j) + &
                                impData( 5)%p(i+i0,j+j0) !Ice Freezing/Melting Heat Flux
-#if defined(NERSC_saltflux)
-                sflice(i,j) =  impData( 6)%p(i+i0,j+j0)*1.e3 - &
-                               impData( 7)%p(i+i0,j+j0)*saln(i,j,1,n)
-! NEED TO CHECK which is right
-#else
                 sflice(i,j) =  impData( 6)%p(i+i0,j+j0)*1.e3
                                                         !Ice Freezing/Melting Salt Flux
                 wflice(i,j) =  impData( 7)%p(i+i0,j+j0) !Ice Water Flux
-#endif
                 temice(i,j) =  impData( 8)%p(i+i0,j+j0) !Sea Ice Temperature
                   si_t(i,j) =  impData( 8)%p(i+i0,j+j0) !Sea Ice Temperature
                 thkice(i,j) =  impData( 9)%p(i+i0,j+j0) !Sea Ice Thickness
@@ -1492,13 +1486,7 @@
       do j= 1,jja
         do i= 1,ii
           if     (util2(i,j).ne.0.0) then
-#if defined (NERSC_saltflux)
-!virtual salt flux - which is right?
-            util1(i,j) = impData( 6)%p(i+i0,j+j0)*1.e3 - &
-                         impData( 7)%p(i+i0,j+j0)*saln(i,j,1,n)
-#else
             util1(i,j) = -impData( 7)%p(i+i0,j+j0)  !water flux
-#endif
           else
             util1(i,j) = hugel !mask where there is no ice
           endif !ice:no-ice
@@ -1521,11 +1509,7 @@
       write (nop,117) cname,nstep,time,0,coord,xmin,xmax
       call flush(nop)
       endif !1st tile
-#if defined (NERSC_saltflux)
-      cname = 'sflice  '
-#else
       cname = 'wflice  '
-#endif
       call zaiowr(util1,ishlf,.false.,   & !mask on ice
                   xmin,xmax, nopa, .false.)
       if     (mnproc.eq.1) then
