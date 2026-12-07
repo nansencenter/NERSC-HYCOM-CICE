@@ -1,67 +1,49 @@
-[TOC]
+# NERSC-HYCOM-CICE
 
-# Description
+NERSC-HYCOM-CICE is a coupled ocean–sea ice model developed at the
+[Nansen Environmental and Remote Sensing Center (NERSC)](https://www.nersc.no). It couples
+the [HYCOM](https://www.hycom.org) ocean model with the [CICE](https://github.com/CICE-Consortium/CICE)
+sea ice model via the [Earth System Modeling Framework (ESMF)](https://github.com/esmf-org/esmf),
+and can optionally include biogeochemistry through FABM/ECOSMO.
 
-This repository contains the source code necessary to run the coupled HYCOM-CICE model developed at NERSC. In the repository you will find the HYCOM and CICE source codes, utility routines, and a directory containing a simple model setup (Directory TP0a1.00). Below is a short description of how to set up and compile the code
+## Documentation
 
-*NB: Throughout this documentation there will be references to $NHCROOT, Experiment directory, Region directory, etc
-etc. A Brief explanation of these concepts can be found in [doc/Naming.md](doc/Naming.md).*
+📖 **Full documentation: <https://nersc-hycom-cice.readthedocs.io>**
 
-* Anew release is created from develop branch and merged with master on 15-11-2019*
-# Prerequisites
+The documentation covers:
 
-The following tools are necessary 
+- [Overview](https://nersc-hycom-cice.readthedocs.io/en/latest/overview.html): model components and directory layout
+- [Installation](https://nersc-hycom-cice.readthedocs.io/en/latest/installation.html): cloning, Python environment and HPC setup
+- [Experiment setup](https://nersc-hycom-cice.readthedocs.io/en/latest/experiment-setup.html)
+- [Compilation](https://nersc-hycom-cice.readthedocs.io/en/latest/compilation.html)
+- [Forcing files](https://nersc-hycom-cice.readthedocs.io/en/latest/forcing.html)
+- [Running the model](https://nersc-hycom-cice.readthedocs.io/en/latest/running.html)
+- Post-processing with [MSCPROGS](https://nersc-hycom-cice.readthedocs.io/en/latest/mscprogs.html) and [xhycom](https://nersc-hycom-cice.readthedocs.io/en/latest/xhycom.html)
 
-* A working fortran compiler.
+## Quick start
 
-* A working installation of the Eearth System Modelling Framework: https://github.com/esmf-org/esmf. Some info on installing ESMF can be found [here](doc/ESMF.md)
-
-* A working python 3.7 installation and several python modules, [installation info can be found here](doc/python.md)
-
-* Input data for the model [TODO](TODO)
-
-# Retrieving HYCOM-CICE
-Clone code from main repository 
-
-`
+```bash
 git clone https://github.com/nansencenter/NERSC-HYCOM-CICE
-`
+```
 
-If you get errors about server certificates, see [here](../..//overview#markdown-header-server-certificates)
+Then follow the [installation guide](https://nersc-hycom-cice.readthedocs.io/en/latest/installation.html).
 
-# HYCOM-CICE directory structure
-The following structure is relative to the checked out code ($NHCROOT)
+## Repository layout
 
-    ├── bin                 # Location of binaries and python routines
-    ├── cice                # Location of CICE code
-    ├── doc                 # Documentation in markdown format
-    ├── hycom               # Location of hycom code and utilities
-    │   ├── hycom_ALL       # Location of setup/diag routines 
-    │   ├── MSCPROGS        # Location of setup/diag routines  developed at NERSC
-    │   └── RELO            # Location of hycom source code
-    ├── input               # Location of some input files 
-    ├──  TP0a1.00           # Location of "Reference experiment"
-    ├──  TP5a0.06           # Location of "Reference experiment for TOPAZ5 system"
-    └──  NMOa0.08           # Location of "Reference experiment for nesting 
-                            # from NEMO for TOPAZ5 system"
+```
+├── bin           # Scripts and Python tools for setup, compilation and running
+├── cice          # CICE source code
+├── docs          # Documentation source (built on Read the Docs)
+├── environment   # HPC module environments and conda environment file
+├── hycom         # HYCOM source code and utilities (RELO, hycom_ALL, MSCPROGS)
+├── input         # Shared input files
+├── pythonlibs    # NERSC Python libraries for pre- and post-processing
+├── tests         # Test suite
+└── <REGION>      # Reference regions/experiments (e.g. TP0a1.00, TP2a0.10, TP5a0.06, NMOa0.08)
+```
 
+## Contributing
 
-# Compiling HYCOM-CICE support programs
-
-* Compile MSCPROGS routine, following the instructions given in [./hycom/MSCPROGS/](./hycom/MSCPROGS/)
-
-* Compile HYCOM_ALL programs, following the instructions given in [./hycom/hycom_ALL/](./hycom/hycom_ALL/)
-
-# Compiling HYCOM-CICE
-
-Before you attempt this, make sure that the HYCOM-CICE support programs are 
-compiled, that the MSCPROGS programs are compiled, and that you have the other prerequisites described above. 
-The compilation is handled by the script compile_model.sh in NHCROOT/bin, and is described in [./doc/HYCOM-CICE-compilation.md](./doc/HYCOM-CICE-compilation.md)
-
-Relating to two HYCOM versions of 2.2.98 and 2.3, the settings in EPT.src and blkdat.input should be consistent with the version chosen. The relevant setting files for hycom2.3 implementation are shared under TP5a0.06/expt_02.3.
-
-
-# Compiling HYCOM alone from the HYCOM-CICE model
-
-HYCOM model can be decoupled from the HYCOM-CICE model by setting the "iceflg", flag in the "blkdat.input", to zero. If "iceflg" is non-zero, the model compiles and links both HYCOM and CICE models to generate the hycom-cice executable. If "iceflg" is zero the hycom-cice executable is generated by compiling only the HYCOM model (not using ESMF and CICE through to compile/linkng. note that we have changed name of executable from hycom to hycom-cice).
-
+Contributions are welcome! Please open pull requests against the `develop` branch.
+See the [contributor guide](https://nersc-hycom-cice.readthedocs.io/en/latest/contributing.html)
+for how to build and preview the documentation.
