@@ -48,7 +48,7 @@ echo "End   time in pbsjob.sh: $END"
 # in HYCOM days (days since 1900-12-31).
 ATMO_FORCING="era5+lw"               # forcing option for atmo_synoptic.sh; "" to never generate forcing
 epoch() { date -u -d "${1/T/ } UTC" +%s ; }
-hycom_day() { echo $(( ($(epoch $1) - $(epoch 1900-12-31T00:00:00)) / 86400 )) ; }
+hycom_day() { awk -v t="$(epoch "$1")" -v t0="$(epoch 1900-12-31T00:00:00)" 'BEGIN { printf "%.10f\n", (t-t0)/86400 }' ; }
 forcing_covers() {
    local b=$1 first last
    [ -s $b -a -s ${b%.b}.a ] || return 1
