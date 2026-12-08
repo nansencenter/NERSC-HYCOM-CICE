@@ -180,7 +180,7 @@ for c in $(seq 1 $NCYCLES) ; do
       NDONE=$((NDONE+1))
       if [ $c -lt $NCYCLES -a $NDONE -ge $CYCLES_PER_JOB ] ; then
          echo "Cycle $SPINUP_CYCLE finished, resubmitting $JOBSCRIPT"
-         cd $EXPTDIR && sbatch $JOBSCRIPT
+         cd "$EXPTDIR" && sbatch "$JOBSCRIPT" || { echo "Could not resubmit $JOBSCRIPT"; exit 1; }
          exit 0
       fi
    fi
