@@ -158,6 +158,42 @@ found in the same way as for a cold start (see [Cold start initial files](#cold-
 The start date must be in September. A typical use is to start the model from a
 reanalysis state, with a sea ice state that matches it.
 
+**HYCOM restart from a nesting file** — `bin/archv2restart.py` builds a HYCOM restart
+file from a HYCOM archive, e.g. a GLORYS nesting file (see [Nesting files](#nesting-files)),
+so that the ocean starts from that state. Run it from the experiment directory after
+sourcing `EXPT.src` (for `SIGVER`), and put the restart into the data directory:
+
+```bash
+IEXPT=<IEXPT>                        # nesting dir, e.g. 060
+DATE=<DATE>                          # start date, e.g. 1993-09-01
+YDDD=$(date -u -d $DATE +%Y_%j)      # e.g. 1993_244
+
+python $HOME/NERSC-HYCOM-CICE/bin/archv2restart.py ../nest/${IEXPT}/archv.${YDDD}_00 --outdir $D
+```
+
+This writes `restart.${YDDD}_00_0000.[ab]` and `restart.${YDDD}_00_0000.blkdat`, a copy
+of the experiment's `blkdat.input` used by the check in `expt_preprocess.sh` (see the
+dropdown *What is checked* below). Temperature, salinity, layer thickness and the
+baroclinic and barotropic velocities are copied from the archive. No template restart is
+needed: `pbot`, `thkk` and `psikk` are computed exactly as HYCOM computes them at a cold
+start (`inicon.F90`) — `pbot` is the sum of the layer thicknesses, the Montgomery potential
+is integrated downward from zero at the surface (ocean at rest with a flat surface), and
+`thkk` and `psikk` are the virtual potential density and Montgomery potential of the bottom
+layer. The barotropic pressure `pbavg` (SSH) is computed from `srfhgt` in the same way as in
+`calc_montg1.py`. Options `--zero-velocity` and `--zero-ssh` start the ocean with zero
+velocities or SSH instead. Only `kapref=0` is supported. NaN values in the archive are
+filled with the nearest ocean value. The restart contains only physics, which HYCOM 2.2
+and 2.3 read in the same way, so it can be used with both versions.
+
+`montg1` in the archive is not used; the script only compares it with the new restart and
+warns if they differ. Since `psikk` and `thkk` stay fixed for the whole run, `montg1` in
+the nesting files used as boundary forcing must be computed with the new restart as
+reference: run `calc_montg1.py` on them with this restart (see [Nesting files](#nesting-files)).
+
+The HYCOM Fortran tool `restart_archv` (in `hycom/hycom_ALL`) also writes a restart from an
+archive, but it needs an existing restart of the experiment as template and keeps its
+`psikk` and `thkk`.
+
 **Ice initial state from a reanalysis** — `bin/cice_ice_initial.py` builds `ice_initial.nc`
 from sea ice concentration and thickness of GLORYS12, TOPAZ4b or PIOMAS, interpolated to
 the model grid, with SST/SSS from the top layer of a HYCOM archive (e.g. the GLORYS nesting
