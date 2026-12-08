@@ -598,10 +598,10 @@ it never deletes them — and the overrides propagate automatically when `expt_n
 compiled executable survive the purge.
 
 :::{note}
-`expt_preprocess.sh` also accesses `relax/` via `${D}/../../relax/` (two levels up from `$D`).
-When `D=` is overridden to a path on the scratch filesystem, `${D}/../../` resolves to the
-scratch `<CONFIGNAME>/` subtree — so `relax/` must be on scratch as well, which is exactly what
-the symlinks described above ([Set up the work directory](#set-up-the-work-directory)) provide.
+`expt_preprocess.sh` reads all files in `relax/`, `nest/` and `force/` through the
+`<CONFIGNAME>/` directory, i.e. through the symlinks described above
+([Set up the work directory](#set-up-the-work-directory)), so it does not matter where `S=` and
+`D=` point.
 :::
 
 ## Additional steps when using the BGC module
