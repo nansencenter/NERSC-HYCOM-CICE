@@ -46,6 +46,13 @@ of the boundary forcing mode, which is set via `blkdat.input` (see the table abo
    hindcast or forecast across job submissions.
    See [Restart files](#restart-files).
 
+3. **HYCOM restart, CICE cold start** (`INITFLG="--init-ice"`): HYCOM reads a restart
+   file as in (2); CICE is initialised from `ice_initial.nc` as in (1), and no CICE
+   restart file is needed. Use this when the HYCOM restart has no matching CICE restart,
+   e.g. when the ocean is initialised from a GLORYS state. The start date must be in
+   September. `expt_preprocess.sh` checks that the restart and `ice_initial.nc` match the
+   experiment. See [HYCOM restart with CICE cold start](#hycom-restart-with-cice-cold-start).
+
 ### Restart files
 
 HYCOM and CICE each need a restart file valid at the start date of the run
@@ -108,10 +115,11 @@ For a cold start (`INITFLG="--init"`), the start date (see `START` in the [srjob
 Two sets of initial files are required instead of restart files.
 
 **Ice initial state (`ice_initial.nc`)** — CICE reads this file for the initial ice
-concentration, thickness, and SST/SSS fields. It is included in the experiment directory
-on the projects filesystem, but must be copied to the scratch work directory (the parent
-of `SCRATCH`) before the first run, as the preprocess script does not do this
-automatically:
+concentration, thickness, and SST/SSS fields, from `ocn_data_dir` in `ice_in` (`'../'`,
+i.e. the scratch work directory, the parent of `SCRATCH`). If `ice_initial.nc` is present
+in the experiment directory on the projects filesystem, the preprocess script copies it
+there automatically, replacing any existing copy. Otherwise, copy it there yourself before
+the first run:
 
 :::::{dropdown} WDIR — scratch path by machine
 ::::{tab-set}
@@ -141,6 +149,68 @@ cp $WORK/${CONFIGNAME}/expt_${EXPT_ID}/ice_initial.nc $WDIR/expt_${EXPT_ID}/
 `create_ref_case.sh`, described in
 [Climatologies and river forcing](#climatologies-and-river-forcing).
 Layer thicknesses are computed internally from the T/S profiles. 
+
+### HYCOM restart with CICE cold start
+
+With `INITFLG="--init-ice"`, HYCOM starts from a restart file in the data directory (see
+[Restart files](#restart-files)) and CICE is cold-started from `ice_initial.nc`, which is
+found in the same way as for a cold start (see [Cold start initial files](#cold-start-initial-files)).
+The start date must be in September. A typical use is to start the model from a
+reanalysis state, with a sea ice state that matches it.
+
+**Ice initial state from a reanalysis** — `bin/cice_ice_initial.py` builds `ice_initial.nc`
+from sea ice concentration and thickness of GLORYS12, TOPAZ4b or PIOMAS, interpolated to
+the model grid, with SST/SSS from the top layer of a HYCOM archive (e.g. the GLORYS nesting
+file for the start date, consistent with the ocean initial state). Run it from the
+experiment directory:
+
+```bash
+CONFIGNAME=<CONFIGNAME>              # e.g. TP2a0.10
+IEXPT=<IEXPT>                        # nesting dir, e.g. 060
+T=<T>                                # topography version, e.g. 04
+DATE=<DATE>                          # start date, e.g. 1993-09-01
+YMD=$(date -u -d $DATE +%Y%m%d)      # e.g. 19930901
+YDDD=$(date -u -d $DATE +%Y_%j)      # e.g. 1993_244
+SRC=/nird/datapeak/NS9481K/SPINUP_INIT/sources
+
+python $HOME/NERSC-HYCOM-CICE/bin/cice_ice_initial.py ${DATE}T00:00:00 ../nest/${IEXPT}/archv.${YDDD}_00 \
+    --griddir ../topo --kmt ../topo/kmt_${CONFIGNAME}_${T}.nc \
+    --aice-source glorys --hi-source glorys \
+    --glorys-file $SRC/glorys12_ice_${YMD}.nc -o ice_initial.nc
+```
+
+`--hi-source topaz --topaz-file $SRC/topaz4b_ice_${YMD}.nc` takes the thickness from
+TOPAZ4b instead, and `--aice-source piomas`, `--hi-source piomas` use PIOMAS. The fields are interpolated on points, so this does not
+depend on the structure of the source or target grid. Ice velocities are not taken from
+the reanalysis: the CICE cold start reads only concentration and thickness, the ice starts
+at rest with 0.2 m of snow (at most 20% of the ice thickness), and the velocity adjusts to
+the wind and ocean currents within a day or so. For the GLORYS land mask, the script reads
+the GLORYS physics file `/nird/datapeak/NS9481K/MERCATOR_DATA/PHY/<YYYY>/MERCATOR-PHY-24-<DATE>-12.nc`
+(another file with `--glorys-mask-file`). Sea ice fields for a new date can be downloaded from Copernicus
+Marine (needs the `copernicusmarine` toolbox and an account):
+
+```bash
+copernicusmarine subset --dataset-id cmems_mod_glo_phy_my_0.083deg_P1D-m \
+    -v siconc -v sithick -t $DATE -T $DATE -y 45 -Y 90 -o $SRC -f glorys12_ice_${YMD}.nc
+copernicusmarine subset --dataset-id cmems_mod_arc_phy_my_topaz4_P1D-m \
+    -v siconc -v sithick -v sisnthick -t $DATE -T $DATE -o $SRC -f topaz4b_ice_${YMD}.nc
+```
+
+::::{dropdown} What is checked
+
+For the `INITFLG="--init-ice"` segment, `expt_preprocess.sh` runs `bin/check_init_files.py`
+and stops with an error if anything differs:
+
+- grid, number of layers and topography: from the restart (`pbot` is the depth times
+  9806 Pa/m);
+- equation of state: `sigver` and `thbase` in the restart header against `SIGVER` in
+  `EXPT.src` and `thbase` in `blkdat.input`;
+- layer target densities (`sigma`) and `thflag`: against `restart.<YYYY>_<DDD>_00_0000.blkdat`,
+  a copy of the `blkdat.input` the restart was built with, if it is next to the restart in
+  the data directory. Without this file (e.g. for a restart written by HYCOM), it only warns;
+- CICE land mask: `kmt` in `ice_initial.nc` against the experiment's `kmt` file (a warning
+  if `ice_initial.nc` has no `kmt`).
+::::
 
 ## Atmospheric forcing
 
