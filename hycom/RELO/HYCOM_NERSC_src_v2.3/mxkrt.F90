@@ -306,7 +306,7 @@
       smn=.5*(saln(i,j,1,m)+saln(i,j,1,n))
       dsgdt=dsigdt(tmn,smn)
       buoyfl=-g*svref*(dsigds(tmn,smn)* &
-           (-wtrflx(i,j)*saln(i,j,1,n)+salflx(i,j))*svref+ &
+           (-wtrflx(i,j)*merge(vsfsal,saln(i,j,1,n),epmass.lt.0)+salflx(i,j))*svref+ &
                        dsgdt          *surflx(i,j) *svref/spcifh)
 !
 ! - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -462,7 +462,7 @@
                     (wtrflx(i,j)-rivflx(i,j))*saln(i,j,1,n))* &
                    delt1*g/thk1ta
         else  !water flux treated as a virtual salt flux
-          dsaln(i)=(salflx(i,j)-wtrflx(i,j)*saln(i,j,1,n))* &
+          dsaln(i)=(salflx(i,j)-wtrflx(i,j)*merge(vsfsal,saln(i,j,1,n),epmass.lt.0))* &
                    delt1*g/thk1ta
         endif
 !diag if (i.eq.itest.and.j.eq.jtest) then
@@ -482,7 +482,7 @@
                     (wtrflx(i,j)-rivflx(i,j))*saln(i,j,1,n))* &
                    delt1*g/thk1ta
         else  !water flux treated as a virtual salt flux
-          dsaln(i)=(salflx(i,j)-wtrflx(i,j)*saln(i,j,1,n))* &
+          dsaln(i)=(salflx(i,j)-wtrflx(i,j)*merge(vsfsal,saln(i,j,1,n),epmass.lt.0))* &
                    delt1*g/thk1ta
         endif
 !
@@ -874,7 +874,7 @@
       smn=.5*(saln(i,j,1,m)+saln(i,j,1,n))
       dsgdt=dsigdt(tmn,smn)
       buoyfl=-g*svref*(dsigds(tmn,smn)* &
-           (-wtrflx(i,j)*saln(i,j,1,n)+salflx(i,j))*svref+ &
+           (-wtrflx(i,j)*merge(vsfsal,saln(i,j,1,n),epmass.lt.0)+salflx(i,j))*svref+ &
                        dsgdt          *surflx(i,j) *svref/spcifh)
 !
 ! - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -

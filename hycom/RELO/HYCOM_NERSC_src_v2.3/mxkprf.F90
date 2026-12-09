@@ -35,6 +35,7 @@
                 thjmp(kdm),thloc(kdm)
       integer   i,j,k
       character text*12
+      real*8    d1,d2
 !
 # include "stmt_fns.h"
 !
@@ -400,6 +401,35 @@
 !$OMP   END PARALLEL DO
       endif                                           ! diagno
 !
+! --- once a day: salt removal passed below layer 1 instead of clipping S at 0,
+! --- and salt removal carried to the next step, as freshwater-equivalent km**3
+! --- (vsfpas, vsfdef are in psu*Pa; /onem -> psu*m; /vsfsal -> m of freshwater)
+      if (mod(nstep,max(1,nint(86400.0/baclin))).eq.0) then
+!$OMP   PARALLEL DO PRIVATE(j,i) &
+!$OMP          SCHEDULE(STATIC,jblk)
+        do j=1,jj
+          do i=1,ii
+            if (SEA_P) then
+              util5(i,j)=vsfpas(i,j)*scp2(i,j)
+              util6(i,j)=vsfdef(i,j)*scp2(i,j)
+            else
+              util5(i,j)=0.0
+              util6(i,j)=0.0
+            endif
+            vsfpas(i,j)=0.0
+          enddo !i
+        enddo !j
+!$OMP   END PARALLEL DO
+        call xcsum(d1, util5,ipa)
+        call xcsum(d2, util6,ipa)
+        if (mnproc.eq.1) then
+          write(lp,'(i9,a,1p2e12.4)') nstep, &
+            ' no-clip S (km3 FW): passed below layer 1 (1 day), carried =', &
+            d1*qonem/vsfsal*1.d-9,d2*qonem/vsfsal*1.d-9
+          call flush(lp)
+        endif !1st tile
+      endif
+!
       return
       end
       subroutine mxkprfaj(m,n, j)
@@ -483,6 +513,8 @@
 !
 ! --- hycom version 1.0
       implicit none
+!
+      real sdef,snew  !no-clip salinity: carried salt removal (psu*Pa), new S
 #ifdef CPL_OASIS_HYCOM
       use mod_cpl_oasis
 #endif
@@ -690,6 +722,9 @@
       flds_send(o2i_frr)%var(i,j)=swfrac(1)-swfrac(2)
 #endif
 !
+! --- salt removal left over from the previous step (no clipping, see below)
+      sdef=vsfdef(i,j)
+      vsfdef(i,j)=0.0
       do k=1,kk
         if (thermo .or. sstflg.gt.0 .or. srelax) then
           if (k.eq.1) then
@@ -704,7 +739,7 @@
                      (wtrflx(i,j)-rivflx(i,j))*saln(i,j,1,n))* &
                     delt1*g*(qdpmm(k)*qoneta)
             else  !water flux treated as a virtual salt flux
-              dsaln=(salflx(i,j)-wtrflx(i,j)*saln(i,j,1,n))* &
+              dsaln=(salflx(i,j)-wtrflx(i,j)*merge(vsfsal,saln(i,j,1,n),epmass.lt.0))* &
                     delt1*g*(qdpmm(k)*qoneta)
             endif !epmass
 !diag       if (i.eq.itest.and.j.eq.jtest) then
@@ -733,7 +768,16 @@
 ! --- modify t and s; set old value arrays at p points for initial iteration
         if (k.le.klist(i,j)) then
           temp(i,j,k,n)=    temp(i,j,k,n)+dtemp
-          saln(i,j,k,n)=max(saln(i,j,k,n)+dsaln,0.0)  !must be non-negative
+          ! --- no clipping: salt removal that would make S<0 goes to the layer below
+          snew=saln(i,j,k,n)+dsaln-sdef*(qdpmm(k)*qoneta)
+          if (snew.lt.0.0) then
+            sdef=-snew/(qdpmm(k)*qoneta)  !psu*Pa still to remove
+            snew=0.0
+          else
+            sdef=0.0
+          endif
+          if (k.eq.1) vsfpas(i,j)=vsfpas(i,j)+sdef
+          saln(i,j,k,n)=snew
           th3d(i,j,k,n)=sig(temp(i,j,k,n),saln(i,j,k,n))-thbase
           told (k)=temp(i,j,k,n)
           sold (k)=saln(i,j,k,n)
@@ -759,6 +803,8 @@
           vold (k)=.5*(v(i,j,k,n)+v(i  ,j+1,k,n))
         endif
       enddo !k
+! --- salt removal that did not fit in the column: apply next step
+      vsfdef(i,j)=sdef
 !
       k=klist(i,j)
       ka=k+1
@@ -982,7 +1028,7 @@
       smn=.5*(saln(i,j,1,m)+saln(i,j,1,n))
       dsgdt=          dsigdt(tmn,smn)
       buoyfs=g*svref*(dsigds(tmn,smn)* &
-          (-wtrflx(i,j)*saln(i,j,1,n)+salflx(i,j))*svref)
+          (-wtrflx(i,j)*merge(vsfsal,saln(i,j,1,n),epmass.lt.0)+salflx(i,j))*svref)
       buoyfl=buoyfs+ &
              g*svref*(dsgdt          *surflx(i,j) *svref/spcifh)
       buoysw=g*svref*(dsgdt          *sswflx(i,j) *svref/spcifh)
@@ -1813,6 +1859,8 @@
 ! --- hycom version 2.1
       implicit none
 !
+      real sdef,snew  !no-clip salinity: carried salt removal (psu*Pa), new S
+!
       integer m,n, i,j
 !
 ! ---------------------------------------------------------------
@@ -2222,6 +2270,9 @@
       flds_send(o2i_frr)%var(i,j)=swfrac(1)
 #endif
 !
+! --- salt removal left over from the previous step (no clipping, see below)
+      sdef=vsfdef(i,j)
+      vsfdef(i,j)=0.0
       do k=1,khy1
         if (thermo .or. sstflg.gt.0 .or. srelax) then
           if (k.eq.1) then
@@ -2236,7 +2287,7 @@
                      (wtrflx(i,j)-rivflx(i,j))*saln(i,j,1,n))* &
                     delt1*g*(qdpmm(k)*qoneta)
             else  !water flux treated as a virtual salt flux
-              dsaln=(salflx(i,j)-wtrflx(i,j)*saln(i,j,1,n))* &
+              dsaln=(salflx(i,j)-wtrflx(i,j)*merge(vsfsal,saln(i,j,1,n),epmass.lt.0))* &
                     delt1*g*(qdpmm(k)*qoneta)
             endif !epmass
 !diag       if (i.eq.itest .and. j.eq.jtest) then
@@ -2259,9 +2310,20 @@
           dsaln=0.0
         endif !thermo.or.sstflg.gt.0.or.srelax:else
         temp(i,j,k,n)=    temp(i,j,k,n)+dtemp
-        saln(i,j,k,n)=max(saln(i,j,k,n)+dsaln,0.0)  !must be non-negative
+        ! --- no clipping: salt removal that would make S<0 goes to the layer below
+        snew=saln(i,j,k,n)+dsaln-sdef*(qdpmm(k)*qoneta)
+        if (snew.lt.0.0) then
+          sdef=-snew/(qdpmm(k)*qoneta)  !psu*Pa still to remove
+          snew=0.0
+        else
+          sdef=0.0
+        endif
+        if (k.eq.1) vsfpas(i,j)=vsfpas(i,j)+sdef
+        saln(i,j,k,n)=snew
         th3d(i,j,k,n)=sig(temp(i,j,k,n),saln(i,j,k,n))-thbase
       enddo !k
+! --- salt removal that did not fit in the column: apply next step
+      vsfdef(i,j)=sdef
 !
 ! --- calculate swfrml, the fraction of solar radiation left at depth dpbl(i,j)
       call swfrml_ij(chl,dpbl(i,j),pij(kdm+1),qonem*oneta(i,j,n), &
@@ -2271,7 +2333,7 @@
 ! --- buoysw = shortwave radiation buoyancy flux (m**2/sec**3) into atmos.
       dsgdt=          dsigdt(tmn,smn)
       buoyfs=g*svref*(dsigds(tmn,smn)* &
-          (-wtrflx(i,j)*saln(i,j,1,n)+salflx(i,j))*svref)
+          (-wtrflx(i,j)*merge(vsfsal,saln(i,j,1,n),epmass.lt.0)+salflx(i,j))*svref)
       buoyfl=buoyfs+ &
              g*svref*(dsgdt          *surflx(i,j) *svref/spcifh)
       buoysw=g*svref*(dsgdt          *sswflx(i,j) *svref/spcifh)
@@ -2295,6 +2357,8 @@
 !
 ! --- hycom version 2.1
       implicit none
+!
+      real sdef,snew  !no-clip salinity: carried salt removal (psu*Pa), new S
 !
       integer m,n, i,j
 !--------------------------------------------------------------------
@@ -2469,6 +2533,9 @@
       tmn=.5*(temp(i,j,1,m)+temp(i,j,1,n))
       smn=.5*(saln(i,j,1,m)+saln(i,j,1,n))
 !
+! --- salt removal left over from the previous step (no clipping, see below)
+      sdef=vsfdef(i,j)
+      vsfdef(i,j)=0.0
       do k=1,kk
         k1=k+1
 !
@@ -2485,7 +2552,7 @@
                      (wtrflx(i,j)-rivflx(i,j))*saln(i,j,1,n))* &
                     delt1*g*(qdpmm(k)*qoneta)
             else  !water flux treated as a virtual salt flux
-              dsaln=(salflx(i,j)-wtrflx(i,j)*saln(i,j,1,n))* &
+              dsaln=(salflx(i,j)-wtrflx(i,j)*merge(vsfsal,saln(i,j,1,n),epmass.lt.0))* &
                     delt1*g*(qdpmm(k)*qoneta)
             endif !epmass
 !diag       if (i.eq.itest.and.j.eq.jtest) then
@@ -2513,10 +2580,21 @@
 !
 ! --- modify t and s
         temp(i,j,k,n)=    temp(i,j,k,n)+dtemp
-        saln(i,j,k,n)=max(saln(i,j,k,n)+dsaln,0.0)  !must be non-negative
+        ! --- no clipping: salt removal that would make S<0 goes to the layer below
+        snew=saln(i,j,k,n)+dsaln-sdef*(qdpmm(k)*qoneta)
+        if (snew.lt.0.0) then
+          sdef=-snew/(qdpmm(k)*qoneta)  !psu*Pa still to remove
+          snew=0.0
+        else
+          sdef=0.0
+        endif
+        if (k.eq.1) vsfpas(i,j)=vsfpas(i,j)+sdef
+        saln(i,j,k,n)=snew
         th3d(i,j,k,n)=sig(temp(i,j,k,n),saln(i,j,k,n))-thbase
 !
       enddo !k
+! --- salt removal that did not fit in the column: apply next step
+      vsfdef(i,j)=sdef
 !
 ! --- calculate swfrml, the fraction of solar radiation left at depth hbl
       call swfrml_ij(chl,hbl,pij(kdm+1),qonem*oneta(i,j,n), &
@@ -2526,7 +2604,7 @@
 ! --- buoysw = shortwave radiation buoyancy flux (m**2/sec**3) into atmos.
       dsgdt=          dsigdt(tmn,smn)
       buoyfs=g*svref*(dsigds(tmn,smn)* &
-          (-wtrflx(i,j)*saln(i,j,1,n)+salflx(i,j))*svref)
+          (-wtrflx(i,j)*merge(vsfsal,saln(i,j,1,n),epmass.lt.0)+salflx(i,j))*svref)
       buoyfl=buoyfs+ &
              g*svref*(dsgdt          *surflx(i,j) *svref/spcifh)
       buoysw=g*svref*(dsgdt          *sswflx(i,j) *svref/spcifh)

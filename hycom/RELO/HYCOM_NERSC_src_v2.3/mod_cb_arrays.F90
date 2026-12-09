@@ -214,6 +214,8 @@
        sstflx,         & ! surface thermal flux from sst relax
        sssflx,         & ! surface salt    flux from sss relax
        rivflx,         & ! surface water   flux from rivers
+       vsfdef,         & ! epmass=-1: salt still to remove, carried to next step (psu*Pa)
+       vsfpas,         & ! epmass=-1: salt passed below layer 1, daily sum (psu*Pa)
        salflx,         & ! surface salt    flux
        wtrflx,         & ! surface water   flux
        buoflx,         & ! mixed layer buoyancy flux
@@ -783,7 +785,7 @@
 ! --- 'sstflg' = SST relaxation  flag (0=none,1=clim,2=atmos,3=obs)
 ! --- 'icmflg' = ice mask        flag (0=none,1=clim,2=atmos,3=obs)
 ! --- 'difsmo' = KPROF: number of layers with horiz smooth diff coeffs
-! --- 'epmass' = E-P mass exchange flag (0=no,1=yes,2=river)
+! --- 'epmass' = E-P mass exchange flag (0=no,1=yes,2=river,-1=no with fixed ref. S)
 !
 #if defined(RELO)
       real, save, allocatable, dimension(:) ::  &
@@ -826,6 +828,7 @@
         g      =   9.806,       & !gravitational acceleration (m/s**2)
         rhoref =   1000.0,      & !reference value of potential density (kg/m**3)  
         svref  =   1.0/rhoref,  & !reference value of specific volume (m**3/kg)
+        vsfsal =   34.8,        & !reference salinity for the epmass=-1 virtual salt flux (psu)
         onem   = g/svref,       & !one meter in pressure units (Pa) 
                                   !(/svref instead of *rhoref for compatibility with older version)
         tenm   = onem*10.0, &
@@ -1323,6 +1326,8 @@
               sstflx(1-nbdy:idm+nbdy,1-nbdy:jdm+nbdy), &
               sssflx(1-nbdy:idm+nbdy,1-nbdy:jdm+nbdy), &
               rivflx(1-nbdy:idm+nbdy,1-nbdy:jdm+nbdy), &
+              vsfdef(1-nbdy:idm+nbdy,1-nbdy:jdm+nbdy), &
+              vsfpas(1-nbdy:idm+nbdy,1-nbdy:jdm+nbdy), &
               salflx(1-nbdy:idm+nbdy,1-nbdy:jdm+nbdy), &
               wtrflx(1-nbdy:idm+nbdy,1-nbdy:jdm+nbdy), &
               buoflx(1-nbdy:idm+nbdy,1-nbdy:jdm+nbdy), &
@@ -1345,7 +1350,7 @@
                 si_v(1-nbdy:idm+nbdy,1-nbdy:jdm+nbdy), &
                si_tx(1-nbdy:idm+nbdy,1-nbdy:jdm+nbdy), &
                si_ty(1-nbdy:idm+nbdy,1-nbdy:jdm+nbdy) )
-      call mem_stat_add( 36*(idm+2*nbdy)*(jdm+2*nbdy) )
+      call mem_stat_add( 38*(idm+2*nbdy)*(jdm+2*nbdy) )
 #endif
                  uja = r_init
                  ujb = r_init
@@ -1362,6 +1367,8 @@
               sstflx = r_init
               sssflx = r_init
               rivflx = r_init
+              vsfdef = 0.0
+              vsfpas = 0.0
               salflx = r_init
               wtrflx = 0.0 
               buoflx = r_init

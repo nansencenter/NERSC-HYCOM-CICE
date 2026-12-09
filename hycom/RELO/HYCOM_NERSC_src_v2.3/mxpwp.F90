@@ -297,7 +297,7 @@
                        (wtrflx(i,j)-rivflx(i,j))*saln(i,j,1,n))* &
                       delt1*g*qoneta/max(onemm,dp1d(k))
               else  !water flux treated as a virtual salt flux
-                dsaln=(salflx(i,j)-wtrflx(i,j)*saln(i,j,1,n))* &
+                dsaln=(salflx(i,j)-wtrflx(i,j)*merge(vsfsal,saln(i,j,1,n),epmass.lt.0))* &
                       delt1*g*qoneta/max(onemm,dp1d(k))
               endif
 !diag         if (i.eq.itest.and.j.eq.jtest) then
@@ -317,7 +317,7 @@
                        (wtrflx(i,j)-rivflx(i,j))*saln(i,j,1,n))* &
                       delt1*g*qoneta/max(onemm,dp1d(k))
               else  !water flux treated as a virtual salt flux
-                dsaln=(salflx(i,j)-wtrflx(i,j)*saln(i,j,1,n))* &
+                dsaln=(salflx(i,j)-wtrflx(i,j)*merge(vsfsal,saln(i,j,1,n),epmass.lt.0))* &
                       delt1*g*qoneta/max(onemm,dp1d(k))
               endif
             endif
