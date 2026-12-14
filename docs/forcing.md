@@ -1406,9 +1406,52 @@ GloFAS input data and the TOPAZ runoff grid files are stored at:
 The GloFAS source data and TOPAZ runoff grid files are read internally by
 `river_synoptic.sh`; their paths are configured in
 `bin/river-topaz/scripts/GloFAS/hycom_river_hifre.py`. You do not need to interact with
-these files directly, unless the coverage period needs to be extended beyond 2024, in which
-case the input dataset at `/cluster/projects/nn9481k/GloFAS_data/data_v40/` would need to
-be updated.
+these files directly, unless the coverage period needs to be extended beyond 30 June 2024
+(the end of `data_v40/data_all_year.nc`).
+
+**Extending the discharge data beyond 30 June 2024**
+
+`bin/river-topaz/scripts/GloFAS_download.py` downloads further months of the same data
+from the Copernicus Early Warning Data Store (EWDS), one request per month (about 1 GB
+each), and cuts them to the grid of `data_all_year.nc`:
+
+1. Create an account at the [EWDS](https://ewds.climate.copernicus.eu) (separate from
+   Copernicus Marine and the Climate Data Store), and accept the licence at the bottom of
+   the *Download* tab of the dataset
+   [cems-glofas-historical](https://ewds.climate.copernicus.eu/datasets/cems-glofas-historical).
+   Then put the *Personal Access Token* from your EWDS profile page in `~/.cdsapirc`,
+   readable only by you:
+
+   ```bash
+   cat > ~/.cdsapirc << 'EOF'
+   url: https://ewds.climate.copernicus.eu/api
+   key: <your-personal-access-token>
+   EOF
+   chmod 600 ~/.cdsapirc
+   ```
+
+2. Download the missing months (first and last month, both included) with the Python
+   environment activated:
+
+   ```bash
+   python $HOME/NERSC-HYCOM-CICE/bin/river-topaz/scripts/GloFAS_download.py 2024-07 2025-06 $WORK/glofas_new
+   ```
+
+   The script stops if a month does not match the grid of `data_all_year.nc`. Only
+   consolidated reanalysis data are requested; the most recent months may not be
+   available yet.
+
+3. Append them to the existing file (about 480 GB, so this takes a while):
+
+   ```bash
+   module load CDO/2.2.2-gompi-2023b
+   cdo mergetime /cluster/projects/nn9481k/GloFAS_data/data_v40/data_all_year.nc \
+       $WORK/glofas_new/data_*.nc $WORK/glofas_new/data_all_year.nc
+   ```
+
+4. Replace `data_v40/data_all_year.nc` with the new file. The directory is not writable
+   for the project group, so ask its owner, or set `input_dataset` in
+   `hycom_river_hifre.py` to your new file.
 
 :::{note}
 The required model settings differ between HYCOM versions:
