@@ -42,9 +42,9 @@ INITFLG="--init"
 #INITFLG=""
 echo "Start time in pbsjob.sh: $START"
 echo "End   time in pbsjob.sh: $END"
-# Generate atmospheric forcing :
-#atmo_synoptic.sh erai+all $START $END 
-../bin/atmo_synoptic.sh era5+lw $START $END
+# Generate atmospheric forcing, unless force/synoptic/$E already has it for START..END
+#../bin/atmo_synoptic.sh erai+all $START $END
+../bin/atmo_synoptic_ifneeded.sh era5+lw $START $END || { echo "atmo_synoptic.sh failed"; exit 1; }
 
 # Transfer data files to scratch - must be in "expt_XXX" dir for this script
 ../bin/expt_preprocess.sh $START $END $INITFLG        ||  { echo "Preprocess had fatal errors "; exit 1; }
