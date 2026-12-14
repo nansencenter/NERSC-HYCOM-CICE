@@ -243,6 +243,52 @@ and stops with an error if anything differs:
   if `ice_initial.nc` has no `kmt`).
 ::::
 
+**BGC initial state** — with BGC (`ntracr>0`), the restart built from GLORYS has no
+tracers, so HYCOM initialises them in the `INITFLG="--init-ice"` segment. Every tracer is
+set to its default in `fabm.yaml` (see
+[Additional steps when using the BGC module](experiment-setup.md#additional-steps-when-using-the-bgc-module)),
+then the tracers that have a file `relax.<tracer>.[ab]` are set from it. `bin/archv2bgcinit.py`
+writes these files from a BGC nesting archive (CMEMS BGC reanalysis, valid at the start
+date, see [Nesting files](#nesting-files)). Run it from the experiment directory after
+sourcing `EXPT.src`, and put the files next to the restart:
+
+```bash
+python $HOME/NERSC-HYCOM-CICE/bin/archv2bgcinit.py ../nest/${IEXPT}/archv.${YDDD}_00 \
+    ../nest/${IEXPT}/archv_fabm.${YDDD}_00 --relax-int ../relax/${E}/relax_int --outdir $D
+```
+
+The files have the format of the monthly tracer climatology: 12 identical months on the
+`relax_int` layers of the experiment. Tracers without any value in the archive are skipped.
+For the `INITFLG="--init-ice"` segment, `expt_preprocess.sh` then links:
+
+- DIC and alkalinity always from the GLODAP climatology in `relax/<IEXPT>/` (`relax.CO2_c`,
+  `relax.CO2_TA`, built by `relax_dic.sh` and `relax_alk.sh`, see
+  [Climatologies and river forcing](#climatologies-and-river-forcing)); it stops with an
+  error if they are missing;
+- the other tracers from the files in the data directory, otherwise from the climatology in
+  `relax/<IEXPT>/`, otherwise HYCOM uses the `fabm.yaml` default.
+
+With tracer relaxation (`trcrlx=1`), HYCOM reads the same `relax.<tracer>` files for the
+relaxation, so they must be the climatology: the tracers are then initialised from the
+climatology in `relax/<IEXPT>/`, and the files in the data directory are not used (with a
+warning).
+
+::::{dropdown} Why `ntracr` is made negative for the `--init-ice` segment
+
+The sign of `ntracr` in `blkdat.input` tells HYCOM where the tracers come from:
+
+- `ntracr > 0`: the tracers are read from the restart file.
+- `ntracr < 0`: the tracers are initialised by HYCOM as described above.
+
+With `ntracr > 0`, HYCOM would try to read tracer records that are not in the restart and
+stop. All later segments need `ntracr > 0`, otherwise the tracers would be initialised again
+at every segment. So you keep `ntracr` positive in `blkdat.input`, and for the
+`INITFLG="--init-ice"` segment only, `expt_preprocess.sh` makes it negative in the copy of
+`blkdat.input` in `SCRATCH`, which is the one HYCOM reads. `expt_postprocess.sh` keeps that
+copy as `blkdat.input.init` in the data directory and copies the experiment's
+`blkdat.input` there as usual.
+::::
+
 ## Atmospheric forcing
 
 This step is handled by the script `atmo_synoptic.sh`.

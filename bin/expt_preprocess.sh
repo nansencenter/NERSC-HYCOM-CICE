@@ -504,6 +504,24 @@ fi
 #
 # --- tracer relaxation
 #
+# Remove tracer relaxation/initialisation files left in SCRATCH by earlier segments;
+# HYCOM opens every relax.<tracer>.a present. They are linked again below if needed.
+rm -f relax.ECO_*.[ab] relax.CO2_*.[ab]
+#
+# BGC starting together with physics from a restart without tracers (--init-ice, ntracr>0):
+# HYCOM initialises the tracers (initrc in trcupd.F90) when ntracr<0 in blkdat.input. This
+# is done here in the SCRATCH copy only, so blkdat.input in the experiment keeps ntracr>0.
+# initrc sets all FABM tracers to their defaults (fabm.yaml), then every tracer with a
+# relax.<tracer> file from that file. The same files are used for tracer relaxation, so
+# with trcrlx=1 they are the climatology in relax/$E (linked below); with trcrlx=0 they
+# are the BGC initial state from archv2bgcinit.py where available.
+bgc_init=0
+if [ "$initstr" == "--init-ice" -a $NTRACR -gt 0 ] ; then
+   bgc_init=1
+   echo "**BGC starts together with physics: ntracr made negative in SCRATCH/blkdat.input"
+   sed -i "s/^\([ \t]*\)\([0-9][0-9]*\)\([ \t]*'ntracr'\)/\1-\2\3/" blkdat.input
+   echo "ntracr in SCRATCH/blkdat.input: $(grep "'ntracr'" blkdat.input)"
+fi
 if [ $TRCRLX -ne 0 -o $NTRACR -eq -1 ] ; then
    echo "**Setting up tracer relaxation"
    for i in ECO_no3 ECO_pho ECO_sil ECO_oxy CO2_TA CO2_c; do
@@ -518,6 +536,50 @@ if [ $TRCRLX -ne 0 -o $NTRACR -eq -1 ] ; then
    [ ! -f  $BASEDIR/relax/${E}/relax_rmu.b ] && tellerror "$BASEDIR/relax/${E}/relax_rmutr.b does not exist"
    ln -sf $BASEDIR/relax/${E}/relax_rmu.a relax.rmutr.a  || tellerror "Could not get relax.rmutr.a"
    ln -sf $BASEDIR/relax/${E}/relax_rmu.b relax.rmutr.b  || tellerror "Could not get relax.rmutr.b"
+   if [ $bgc_init -eq 1 ] ; then
+      echo "BGC initial state: climatology in $BASEDIR/relax/${E} (trcrlx=1: relax.<tracer> is also used for relaxation)"
+      ls $D/relax.*.a >/dev/null 2>&1 && tellwarn "trcrlx=1: BGC initial state relax.<tracer>.[ab] in $D not used"
+   fi
+elif [ $bgc_init -eq 1 ] ; then
+   # DIC and alkalinity always come from the GLODAP climatology in relax/$E (required).
+   # Other tracers come from the BGC nesting state written by archv2bgcinit.py to the data
+   # dir where available, otherwise the climatology in relax/$E, otherwise the FABM default.
+   echo "**Setting up BGC initialisation"
+   for i in CO2_TA CO2_c; do
+      if [ -f $BASEDIR/relax/${E}/relax.$i.a -a -f $BASEDIR/relax/${E}/relax.$i.b ] ; then
+         ln -sf $BASEDIR/relax/${E}/relax.$i.a relax.$i.a || tellerror "Could not get relax.$i.a"
+         ln -sf $BASEDIR/relax/${E}/relax.$i.b relax.$i.b || tellerror "Could not get relax.$i.b"
+         echo "  $i: from GLODAP climatology in $BASEDIR/relax/${E}"
+      else
+         tellerror "$BASEDIR/relax/${E}/relax.$i.[ab] does not exist (GLODAP climatology, needed for BGC initialisation; see relax_dic.sh, relax_alk.sh)"
+      fi
+   done
+   nfound=0
+   for f in $D/relax.*.a ; do
+      [ -f "$f" ] || continue
+      i=$(basename $f .a | sed "s/^relax\.//")
+      [ -e relax.$i.a ] && continue   # DIC and alkalinity: GLODAP climatology linked above
+      [ -f $D/relax.$i.b ] || { tellerror "$D/relax.$i.b does not exist" ; continue ; }
+      ln -sf $f relax.$i.a           || tellerror "Could not get relax.$i.a"
+      ln -sf $D/relax.$i.b relax.$i.b || tellerror "Could not get relax.$i.b"
+      echo "  $i: from BGC nesting state in $D"
+      nfound=$((nfound+1))
+   done
+   [ $nfound -eq 0 ] && tellwarn "No BGC initial state relax.<tracer>.[ab] in $D (see bin/archv2bgcinit.py)"
+   for i in ECO_no3 ECO_pho ECO_sil ECO_oxy; do
+      [ -e relax.$i.a ] && continue
+      if [ -f $BASEDIR/relax/${E}/relax.$i.a -a -f $BASEDIR/relax/${E}/relax.$i.b ] ; then
+         ln -sf $BASEDIR/relax/${E}/relax.$i.a relax.$i.a || tellerror "Could not get relax.$i.a"
+         ln -sf $BASEDIR/relax/${E}/relax.$i.b relax.$i.b || tellerror "Could not get relax.$i.b"
+         echo "  $i: from climatology in $BASEDIR/relax/${E}"
+      else
+         tellwarn "$i: no initial state in $D or $BASEDIR/relax/${E}, FABM default (fabm.yaml) used"
+      fi
+   done
+   if [ -f $BASEDIR/relax/${E}/relax_rmu.a -a -f $BASEDIR/relax/${E}/relax_rmu.b ] ; then
+      ln -sf $BASEDIR/relax/${E}/relax_rmu.a relax.rmutr.a  || tellerror "Could not get relax.rmutr.a"
+      ln -sf $BASEDIR/relax/${E}/relax_rmu.b relax.rmutr.b  || tellerror "Could not get relax.rmutr.b"
+   fi
 fi
 # Atmospheric CO2: FABM reads co2_annmean_gl.txt whenever it runs (mod_hycom_fabm.F90),
 # also without tracer relaxation and on restart segments in a fresh SCRATCH
