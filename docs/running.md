@@ -55,7 +55,7 @@ Open `srjob.sh` in a text editor and update:
 | `NMPI` | `"<NMPI>"` e.g. `504` | Update NMPI if needed |
 | `START` | `"YYYY-MM-DDT00:00:00"` | Run start time |
 | `END` | `"YYYY-MM-DDT00:00:00"` | Run end time |
-| `INITFLG` | `""` or `"--init"` | `"--init"` for a cold start; `""` to restart from files (see note below) |
+| `INITFLG` | `""`, `"--init"` or `"--init-ice"` | `"--init"` for a cold start; `""` to restart from files (see note below); `"--init-ice"` for a HYCOM restart with a CICE cold start (see [Initial conditions](forcing.md#initial-conditions)) |
 | `#SBATCH --time` | `"HH:MM:SS"` | Wall-clock time limit |
 
 > **`INITFLG="--init"` (cold start):** No restart files are needed.
