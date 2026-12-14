@@ -1297,6 +1297,9 @@ $HOME/NERSC-HYCOM-CICE/bin/river_synoptic.sh 2013-01-01T00:00:00 2014-01-01T00:0
 
 Output is written to `$WORK/<CONFIGNAME>/force/rivers/<IEXPT>/riverh.[ab]`.
 
+The river forcing is made on the experiment's depth file, `topo/depth_<CONFIGNAME>_<T>.[ab]`
+(topography version `T` in `EXPT.src`), the same file the model uses, so the land masks match.
+
 All GloFAS river mouths (`ldd=5`) north of 50°N are used, whatever their catchment size or
 elevation; mouths that fall into the same model cell are combined. GloFAS river mouths more
 than 300 km from the nearest ocean cell of the model grid (rivers draining outside the
