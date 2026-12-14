@@ -3,8 +3,8 @@
 
 The job script `srjob.sh` handles three things automatically:
 
-- **[Atmospheric forcing generation](forcing.md#atmospheric-forcing)** — downloads and
-  prepares ERA5 forcing for the run period
+- **[Atmospheric forcing generation](forcing.md#atmospheric-forcing)** — prepares ERA5
+  forcing for the run period, unless `force/synoptic/<IEXPT>/` already has it
 - **Stage run files** — runs `expt_preprocess.sh` to stage all files the model needs into
   the scratch directory (`expt_<EXPT_ID>/SCRATCH/`). Specifically, it:
   - Reads and validates settings from `blkdat.input` (time steps, flags, experiment number)

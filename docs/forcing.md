@@ -248,12 +248,13 @@ and stops with an error if anything differs:
 This step is handled by the script `atmo_synoptic.sh`.
 
 :::{note}
-The job script `srjob.sh` calls `atmo_synoptic.sh` automatically
+The job script `srjob.sh` prepares the forcing automatically
 (see [Submit a job](running.md#submit-a-job)). Skip this section if you submit via
-`srjob.sh` (recommended). You may still want to run `atmo_synoptic.sh` manually to
-verify the input files are in place before submitting; if so, comment out the
-`atmo_synoptic.sh` call in `srjob.sh` to prevent the job from regenerating the files
-(output filenames have no dates, so they would be silently overwritten).
+`srjob.sh` (recommended). It calls `atmo_synoptic_ifneeded.sh`, which runs
+`atmo_synoptic.sh` only if `force/synoptic/<IEXPT>/` does not already hold forcing made
+with the same option (e.g. `era5+lw`) for `START`..`END`. So you can run
+`atmo_synoptic.sh` manually to check the input files before submitting, and the job will
+not regenerate them.
 :::
 
 Atmospheric forcing must be prepared for each run period. `START` and `END` are the run
