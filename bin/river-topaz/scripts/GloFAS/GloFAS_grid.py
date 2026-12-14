@@ -13,7 +13,7 @@ import pandas as pd
 import warnings
 import scipy.sparse as sp
 
-# Shared with the AHYPE v4b river forcing: bin/river_spreading.py
+# Shared with the AHYPE v4b river forcing: bin/river_spreading.py and bin/geus.py
 _BINDIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
 if _BINDIR not in sys.path:
     sys.path.insert(0, _BINDIR)
@@ -188,6 +188,43 @@ class GloFAS_grid:
                     river=river, lat=mouth['latitude'], lon=mouth['longitude'], up=mouth['uparea'] / 1e6))
         else:
             self.large_river_mouths = input_grids.dis_grid.large_river_mouths
+
+    def add_geus_gates(self,geus,depth_grid,distance_threshold=300,lazy_mode=False,input_grids=None):
+        """
+        Adds the GEUS Greenland ice discharge gates (see geus.py) to self.df_dis_Estuary as extra river
+        mouths, at the nearest ocean cell of the model grid, with the discharge of the current month.
+        They are merged and spread like the rivers. Called after correct_largest_russian_rivers() and
+        before merge_estuaries().
+        """
+        from scipy.spatial import cKDTree
+        from geus import geus_discharge
+
+        if lazy_mode==False:
+            ocean=~np.asarray(depth_grid.depth.mask).ravel()
+            ocean_idx=np.flatnonzero(ocean)
+            lon=np.asarray(depth_grid.lon).ravel()[ocean]
+            lat=np.asarray(depth_grid.lat).ravel()[ocean]
+            tree=cKDTree(transform_coordinates(np.column_stack([lat, lon])))
+            dist,k=tree.query(transform_coordinates(np.column_stack([geus['lat'], geus['lon']])))  # km
+            keep=dist<=distance_threshold
+            self.geus_gates=pd.DataFrame({'gate':np.flatnonzero(keep),
+                                          'latitude':geus['lat'][keep],'longitude':geus['lon'][keep],
+                                          'idx_glofas_on_topaz':ocean_idx[k[keep]],
+                                          'latitude_glofas_on_topaz':lat[k[keep]],
+                                          'longitude_glofas_on_topaz':lon[k[keep]],
+                                          'distance_to_topaz':dist[keep]})
+            print('GEUS: {n} of {N} gates within {d} km of the model grid'.format(
+                n=keep.sum(),N=keep.size,d=distance_threshold))
+        else:
+            self.geus_gates=input_grids.dis_grid.geus_gates
+
+        date=self.df_dis_Estuary['valid_time'].iloc[0]
+        q=geus_discharge(geus,date)[self.geus_gates['gate'].values]
+        gates=self.geus_gates.drop(columns='gate').assign(
+            dis24=q.astype(np.float32),dis_Estuary=q,valid_time=date,
+            surface=self.df_dis_Estuary['surface'].iloc[0],land=1.0,ldd=5.0,uparea=np.nan,elevation=np.nan,
+            longitude_grid=self.geus_gates['longitude'],latitude_grid=self.geus_gates['latitude'])
+        self.df_dis_Estuary=pd.concat([self.df_dis_Estuary,gates],ignore_index=True)
 
     def merge_estuaries(self,lazy_mode=False):
         """
