@@ -109,6 +109,7 @@ def Plot_statistics(dis_grid):
 
     for idx,t in enumerate(Uparea_Thresholds):
         dis_grid.find_estuaries(t)
+        dis_grid.merge_estuaries()
 
         Nb_estuaries[idx]=dis_grid.df_dis_Estuary.dis_Estuary.count() #Number of estuaries
         Flux_sum[idx]=dis_grid.df_dis_Estuary.dis_Estuary.sum() #Sum of all fluxes from estuaries
@@ -162,6 +163,7 @@ def Plot_maps(dis_grid):
 
 def Plot_arctic(dis_grid,depth_grid,region_name='Arctic'):
     dis_grid.find_estuaries(uparea_threshold=2e9, elevation_threshold=10)
+    dis_grid.merge_estuaries()
     flux_min=dis_grid.df_dis_Estuary.dis_Estuary.min()
     flux_max = dis_grid.df_dis_Estuary.dis_Estuary.max()
 
