@@ -371,8 +371,8 @@ class GloFAS_grid:
         depth[depth>1e4]=0
 
         # distance to closest land cell
-        TOPAZ_geodetic=np.vstack((depth_grid.lon.data,depth_grid.lat.data)).T
-        TOPAZ_cartesian=transform_coordinates(TOPAZ_geodetic) #go from lon/lat to ECEF to comptue distances
+        TOPAZ_geodetic=np.vstack((depth_grid.lat.data,depth_grid.lon.data)).T #transform_coordinates expects (lat, lon)
+        TOPAZ_cartesian=transform_coordinates(TOPAZ_geodetic) #go from lat/lon to ECEF to compute distances
         X,Y,Z=TOPAZ_cartesian[:,0],TOPAZ_cartesian[:,1],TOPAZ_cartesian[:,2]
 
         dist_to_land = np.zeros_like(depth_grid.depth.data) * np.nan
@@ -416,8 +416,8 @@ class GloFAS_grid:
 
             mini,minj=np.unravel_index(self.df_dis_Estuary['idx_glofas_on_topaz'].loc[i],(jdm,idm))
 
-            pos_estuary=transform_coordinates((self.df_dis_Estuary['longitude_glofas_on_topaz'].loc[i],
-                                               self.df_dis_Estuary['latitude_glofas_on_topaz'].loc[i]))
+            pos_estuary=transform_coordinates((self.df_dis_Estuary['latitude_glofas_on_topaz'].loc[i],
+                                               self.df_dis_Estuary['longitude_glofas_on_topaz'].loc[i]))
 
             x_estuary,y_estuary,z_estuary=pos_estuary[:,0],pos_estuary[:,1],pos_estuary[:,2]
 
