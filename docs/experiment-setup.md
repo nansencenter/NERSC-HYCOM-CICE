@@ -555,6 +555,11 @@ export D=/cluster/work/projects/nn2993k/$USER/<CONFIGNAME>/expt_${X}/data
 :::
 ::::
 
+For the cycled spin-up (`srjob_cycle.sh`, see
+[Cycled spin-up](running.md#cycled-spin-up)), append `${SPINUP_CYCLE:+/cycle_${SPINUP_CYCLE}}`
+to `D`, e.g. `export D=$USERWORK/<CONFIGNAME>/expt_${X}/data${SPINUP_CYCLE:+/cycle_${SPINUP_CYCLE}}`.
+`SPINUP_CYCLE` is only set by `srjob_cycle.sh`, so other job scripts still write to `data/`.
+
 :::{important}
 `data/` is on the purged filesystem, so **archive completed output to NIRD on a rolling
 basis** (e.g. per model year as it finishes) from a service node.
@@ -668,6 +673,7 @@ copied from the template experiment by `expt_new.sh`; exceptions are noted.
 |------|---------|
 | `srjob.sh` | Main Slurm job script for a single run segment |
 | `srjob_loop.sh` | Slurm job script for looped continuation runs |
+| `srjob_cycle.sh` | Slurm job script for the cycled spin-up — repeats a period with GLORYS boundaries and resubmits itself (see [Cycled spin-up](running.md#cycled-spin-up)) |
 | `sr_job_ensemble.sh` | Slurm job script for ensemble runs |
 | `preprocess_mem.sh` | Preprocess script variant for ensemble members |
 | `sr_ensemble_post.sh` | Ensemble postprocessing script (currently empty) |
