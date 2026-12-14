@@ -40,7 +40,7 @@ ch.setFormatter(formatter)
 logger.addHandler(ch)
 logger.propagate=False
 
-onem = 9806.         # HYCOM: pressure (Pa) per m of depth
+onem = modeltools.hycom.onem   # HYCOM: pressure (Pa) per m of depth
 _rtol_depth = 1e-4   # relative tolerance for pbot/onem vs depth
 _tol_sigma = 1e-6
 

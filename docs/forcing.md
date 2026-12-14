@@ -158,11 +158,10 @@ found in the same way as for a cold start (see [Cold start initial files](#cold-
 The start date must be in September. A typical use is to start the model from a
 reanalysis state, with a sea ice state that matches it.
 
-**Ice initial state from a reanalysis** — `bin/cice_ice_initial.py` builds `ice_initial.nc`
-from sea ice concentration and thickness of GLORYS12, TOPAZ4b or PIOMAS, interpolated to
-the model grid, with SST/SSS from the top layer of a HYCOM archive (e.g. the GLORYS nesting
-file for the start date, consistent with the ocean initial state). Run it from the
-experiment directory:
+**Ice initial state from GLORYS12** — `bin/cice_ice_initial.py` builds `ice_initial.nc`
+from GLORYS12 sea ice concentration and thickness, interpolated to the model grid, with
+SST/SSS from the top layer of a HYCOM archive (e.g. the GLORYS nesting file for the start
+date, consistent with the ocean initial state). Run it from the experiment directory:
 
 ```bash
 CONFIGNAME=<CONFIGNAME>              # e.g. TP2a0.10
@@ -175,25 +174,21 @@ SRC=/nird/datapeak/NS9481K/SPINUP_INIT/sources
 
 python $HOME/NERSC-HYCOM-CICE/bin/cice_ice_initial.py ${DATE}T00:00:00 ../nest/${IEXPT}/archv.${YDDD}_00 \
     --griddir ../topo --kmt ../topo/kmt_${CONFIGNAME}_${T}.nc \
-    --aice-source glorys --hi-source glorys \
     --glorys-file $SRC/glorys12_ice_${YMD}.nc -o ice_initial.nc
 ```
 
-`--hi-source topaz --topaz-file $SRC/topaz4b_ice_${YMD}.nc` takes the thickness from
-TOPAZ4b instead, and `--aice-source piomas`, `--hi-source piomas` use PIOMAS. The fields are interpolated on points, so this does not
-depend on the structure of the source or target grid. Ice velocities are not taken from
-the reanalysis: the CICE cold start reads only concentration and thickness, the ice starts
-at rest with 0.2 m of snow (at most 20% of the ice thickness), and the velocity adjusts to
-the wind and ocean currents within a day or so. For the GLORYS land mask, the script reads
-the GLORYS physics file `/nird/datapeak/NS9481K/MERCATOR_DATA/PHY/<YYYY>/MERCATOR-PHY-24-<DATE>-12.nc`
-(another file with `--glorys-mask-file`). Sea ice fields for a new date can be downloaded from Copernicus
-Marine (needs the `copernicusmarine` toolbox and an account):
+The fields are interpolated on points, so this does not depend on the structure of the
+source or target grid. Ice velocities are not taken from GLORYS12: the CICE cold start
+reads only concentration and thickness, the ice starts at rest with 0.2 m of snow (at most
+20% of the ice thickness), and the velocity adjusts to the wind and ocean currents within
+a day or so. For the GLORYS land mask, the script reads the GLORYS physics file
+`/nird/datapeak/NS9481K/MERCATOR_DATA/PHY/<YYYY>/MERCATOR-PHY-24-<DATE>-12.nc` (another
+file with `--glorys-mask-file`). GLORYS12 sea ice fields for a new date can be downloaded
+from Copernicus Marine (needs the `copernicusmarine` toolbox and an account):
 
 ```bash
 copernicusmarine subset --dataset-id cmems_mod_glo_phy_my_0.083deg_P1D-m \
     -v siconc -v sithick -t $DATE -T $DATE -y 45 -Y 90 -o $SRC -f glorys12_ice_${YMD}.nc
-copernicusmarine subset --dataset-id cmems_mod_arc_phy_my_topaz4_P1D-m \
-    -v siconc -v sithick -v sisnthick -t $DATE -T $DATE -o $SRC -f topaz4b_ice_${YMD}.nc
 ```
 
 ::::{dropdown} What is checked

@@ -1,23 +1,16 @@
 #!/usr/bin/env python
 """
-Create a CICE cold-start file (ice_initial.nc) from reanalysis sea ice fields.
+Create a CICE cold-start file (ice_initial.nc) from GLORYS12 sea ice fields.
 
 CICE (ice_ic='read', see read_state_var in ice_init.F90) reads:
    aice : ice concentration
    hi   : ice thickness over the ice-covered part of the cell (m)
    sst, sss : only read when sss_data_type='hycom' (ocn_data_hycom_init)
 
-Concentration and thickness can come from different sources:
-   --aice-source glorys : siconc from a GLORYS12 daily file (--glorys-file)
-   --aice-source topaz  : siconc from a TOPAZ4b daily file (--topaz-file)
-   --aice-source piomas : PIOMAS area (monthly means, interpolated in time)
-   --hi-source   topaz  : TOPAZ4b sithick/siconc (sithick is the grid cell mean)
-   --hi-source   glorys : GLORYS12 sithick (already thickness over ice-covered part)
-   --hi-source   piomas : PIOMAS heff/area (heff is the grid cell mean)
-
-Thickness is computed on the source grid where the source concentration
-exceeds amin, interpolated, and filled by nearest neighbour so that every
-point with ice in the chosen concentration field gets a thickness.
+Concentration (siconc) and thickness over the ice-covered part of the cell
+(sithick) come from a GLORYS12 daily file. The thickness is interpolated from
+source points with ice and filled by nearest neighbour, so that every point
+with ice gets a thickness.
 
 SST/SSS are taken from the top layer of a HYCOM archive (typically the nesting
 file valid at the start date), so that they are consistent with the ocean
@@ -25,9 +18,8 @@ initial state.
 
 Horizontal interpolation is done on points (inverse distance weighting of the k
 nearest source points, distances as chords between unit vectors on the
-sphere), not in index space. This avoids problems with periodic i-indices,
-displaced poles (PIOMAS) and folds or poles of the target grid, so it can be
-used for TP2 and TP5 alike.
+sphere), not in index space. This avoids problems with periodic i-indices and
+the folds or poles of the target grid, so it can be used for TP2 and TP5 alike.
 """
 import argparse
 import datetime
@@ -53,8 +45,8 @@ logger.propagate=False
 
 _earth_radius_km = 6371.
 
-# Search radius (km) for inverse distance weighting, per source (~ 3-4 source grid cells)
-_radius_km = {"glorys": 25., "topaz": 50., "piomas": 100.}
+# Search radius (km) for inverse distance weighting (~3-4 GLORYS12 grid cells)
+_radius_km = 25.
 
 
 def unit_vectors(lon: numpy.ndarray, lat: numpy.ndarray) -> numpy.ndarray:
@@ -140,85 +132,31 @@ def read_regular(fname: str, varnames: List[str],
    return lon2d, lat2d, fields
 
 
-def read_piomas(piomas_dir: str,
-                date: datetime.datetime) -> Tuple[numpy.ndarray, numpy.ndarray, Dict[str, numpy.ndarray]]:
-   """ Linear interpolation in time of PIOMAS monthly means (area, heff).
-
-   Args:
-      piomas_dir: Directory with PIOMAS_YYYY.nc.
-      date: Time to interpolate to; must be bracketed by records of the adjacent years' files.
-
-   Returns:
-      2D longitudes, 2D latitudes and a dict with "area" and "heff" (NaN over land).
-   """
-   records = []
-   for year in (date.year-1, date.year, date.year+1):
-      fname = os.path.join(piomas_dir, "PIOMAS_%04d.nc" % year)
-      if not os.path.exists(fname):
-         continue
-      nc = netCDF4.Dataset(fname, "r")
-      times = netCDF4.num2date(nc.variables["time"][:], nc.variables["time"].units,
-                               calendar=getattr(nc.variables["time"], "calendar", "standard"),
-                               only_use_cftime_datetimes=False, only_use_python_datetimes=True)
-      for irec, t in enumerate(times):
-         records.append((t, fname, irec))
-      nc.close()
-   records.sort()
-   before = [r for r in records if r[0] <= date]
-   after = [r for r in records if r[0] > date]
-   if not before or not after:
-      raise ValueError("Date %s not bracketed by PIOMAS records in %s" % (date, piomas_dir))
-   r0, r1 = before[-1], after[0]
-   w1 = (date - r0[0]).total_seconds()/(r1[0] - r0[0]).total_seconds()
-   logger.info("PIOMAS: %s (weight %.3f) and %s (weight %.3f)" % (r0[0], 1.-w1, r1[0], w1))
-   fields = {}
-   for w, (t, fname, irec) in ((1.-w1, r0), (w1, r1)):
-      nc = netCDF4.Dataset(fname, "r")
-      lon = numpy.asarray(nc.variables["longitude"][:])
-      lat = numpy.asarray(nc.variables["latitude"][:])
-      for v in ("area", "heff"):
-         fld = numpy.ma.filled(nc.variables[v][irec, :, :].astype(float), numpy.nan)
-         fields[v] = fields.get(v, 0.) + w*fld
-      nc.close()
-   return lon, lat, fields
-
-
-def source_fields(source: str, args: argparse.Namespace,
+def glorys_fields(glorys_file: str, mask_file: str,
                   latmin: float) -> Tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray, numpy.ndarray]:
-   """ Read concentration and ice thickness from one source on its own grid.
+   """ Read GLORYS12 concentration and ice thickness on the GLORYS grid.
 
    Args:
-      source: "glorys", "topaz" or "piomas".
-      args: Command line arguments (file names, date).
-      latmin: Minimum latitude to read for regular-grid sources.
+      glorys_file: GLORYS12 daily file with siconc, sithick.
+      mask_file: GLORYS12 physics file (with zos) on the same grid, for the land mask.
+      latmin: Minimum latitude to read.
 
    Returns:
       Longitudes, latitudes, concentration (clipped to [0,1], NaN over land) and thickness
       over the ice-covered part of the cell (NaN where undefined).
    """
-   if source == "glorys":
-      lon, lat, f = read_regular(args.glorys_file, ["siconc", "sithick"], latmin)
-      aice, hi = f["siconc"], f["sithick"]
-      # GLORYS siconc is missing over ice-free ocean, not only over land. Use
-      # the land mask of a GLORYS physics file (zos) on the same grid to set
-      # ice-free ocean to 0
-      m_lon, m_lat, m = read_regular(args.glorys_mask_file, ["zos"], latmin)
-      jj = numpy.isin(numpy.round(m_lat[:, 0], 4), numpy.round(lat[:, 0], 4))
-      if jj.sum() != lat.shape[0] or not numpy.allclose(m_lon[jj], lon):
-         raise ValueError("Grid of %s does not match %s" % (args.glorys_mask_file, args.glorys_file))
-      ocean = numpy.isfinite(m["zos"][jj])
-      logger.info("glorys: %d ocean points with missing siconc set to 0" % (ocean & numpy.isnan(aice)).sum())
-      aice = numpy.where(ocean, numpy.nan_to_num(aice, nan=0.), numpy.nan)
-   elif source == "topaz":
-      lon, lat, f = read_regular(args.topaz_file, ["siconc", "sithick"], latmin)
-      aice = f["siconc"]
-      hi = f["sithick"]/numpy.where(aice > 0., aice, numpy.nan)
-   elif source == "piomas":
-      lon, lat, f = read_piomas(args.piomas_dir, args.date)
-      aice = f["area"]
-      hi = f["heff"]/numpy.where(aice > 0., aice, numpy.nan)
-   else:
-      raise ValueError("Unknown source %s" % source)
+   lon, lat, f = read_regular(glorys_file, ["siconc", "sithick"], latmin)
+   aice, hi = f["siconc"], f["sithick"]
+   # GLORYS siconc is missing over ice-free ocean, not only over land. Use
+   # the land mask of a GLORYS physics file (zos) on the same grid to set
+   # ice-free ocean to 0
+   m_lon, m_lat, m = read_regular(mask_file, ["zos"], latmin)
+   jj = numpy.isin(numpy.round(m_lat[:, 0], 4), numpy.round(lat[:, 0], 4))
+   if jj.sum() != lat.shape[0] or not numpy.allclose(m_lon[jj], lon):
+      raise ValueError("Grid of %s does not match %s" % (mask_file, glorys_file))
+   ocean = numpy.isfinite(m["zos"][jj])
+   logger.info("glorys: %d ocean points with missing siconc set to 0" % (ocean & numpy.isnan(aice)).sum())
+   aice = numpy.where(ocean, numpy.nan_to_num(aice, nan=0.), numpy.nan)
    return lon, lat, numpy.clip(aice, 0., 1.), hi
 
 
@@ -265,26 +203,23 @@ def main(args: argparse.Namespace) -> None:
    logger.info("Target grid %s, %d ocean points" % (str(plon.shape), ocean.sum()))
 
    # Concentration
-   s_lon, s_lat, s_aice, s_hi = source_fields(args.aice_source, args, latmin)
-   aice = interpolate(s_lon, s_lat, s_aice, numpy.isfinite(s_aice), plon, plat,
-                      radius_km=_radius_km[args.aice_source])
+   s_lon, s_lat, s_aice, s_hi = glorys_fields(args.glorys_file, args.glorys_mask_file, latmin)
+   aice = interpolate(s_lon, s_lat, s_aice, numpy.isfinite(s_aice), plon, plat, radius_km=_radius_km)
    outside = ocean & numpy.isnan(aice)
-   logger.info("aice (%s): %d ocean points without source data within range, set to 0" % (args.aice_source, outside.sum()))
+   logger.info("aice: %d ocean points without source data within range, set to 0" % outside.sum())
    aice = numpy.where(ocean & numpy.isfinite(aice), aice, 0.)
    aice[aice < amin] = 0.
 
    # Thickness: from source points with ice, then nearest-neighbour fill so
    # that every point with aice>0 gets a thickness
-   if args.hi_source != args.aice_source:
-      s_lon, s_lat, s_aice, s_hi = source_fields(args.hi_source, args, latmin)
    s_ice = numpy.isfinite(s_hi) & (s_aice > amin)
    nclip = (s_hi[s_ice] > hmax).sum()
    s_hi = numpy.minimum(s_hi, hmax)
-   logger.info("hi (%s): %d source ice points, %d clipped to %.1f m" % (args.hi_source, s_ice.sum(), nclip, hmax))
-   hi = interpolate(s_lon, s_lat, s_hi, s_ice, plon, plat, radius_km=_radius_km[args.hi_source])
+   logger.info("hi: %d source ice points, %d clipped to %.1f m" % (s_ice.sum(), nclip, hmax))
+   hi = interpolate(s_lon, s_lat, s_hi, s_ice, plon, plat, radius_km=_radius_km)
    need = (aice > 0.) & numpy.isnan(hi)
    if need.any():
-      logger.info("hi: %d ice points outside %s ice cover, filled by nearest thickness" % (need.sum(), args.hi_source))
+      logger.info("hi: %d ice points outside GLORYS ice cover, filled by nearest thickness" % need.sum())
       hi[need] = interpolate(s_lon, s_lat, s_hi, s_ice, plon, plat, k=1)[need]
    hi = numpy.where(aice > 0., hi, 0.)
 
@@ -318,8 +253,8 @@ def main(args: argparse.Namespace) -> None:
    nc.createDimension("y", plon.shape[0])
    nc.createDimension("x", plon.shape[1])
    specs = [
-      ("aice", aice, "1", "sea_ice_area_fraction", "Sea ice concentration (%s)" % args.aice_source),
-      ("hi", hi, "m", "sea_ice_thickness", "Sea ice thickness over ice-covered area (%s)" % args.hi_source),
+      ("aice", aice, "1", "sea_ice_area_fraction", "Sea ice concentration (GLORYS12)"),
+      ("hi", hi, "m", "sea_ice_thickness", "Sea ice thickness over ice-covered area (GLORYS12)"),
       ("sst", sst, "degC", "sea_surface_temperature", "Top layer temperature from %s" % os.path.basename(args.archv)),
       ("sss", sss, "1e-3", "sea_surface_salinity", "Top layer salinity from %s" % os.path.basename(args.archv)),
       ("lon", plon, "degrees_east", "longitude", "longitude"),
@@ -335,11 +270,10 @@ def main(args: argparse.Namespace) -> None:
       var[:] = fld
    nc.title = "CICE initial state"
    nc.field_date = args.date.strftime("%Y-%m-%dT%H:%M:%S")
-   nc.aice_source = args.aice_source
-   nc.hi_source = args.hi_source
-   nc.history = "%s: cice_ice_initial.py date=%s aice_source=%s hi_source=%s glorys_file=%s topaz_file=%s piomas_dir=%s archv=%s amin=%g hmax=%g" % (
-      datetime.datetime.now().isoformat(timespec="seconds"), nc.field_date, args.aice_source, args.hi_source,
-      args.glorys_file, args.topaz_file, args.piomas_dir, args.archv, amin, hmax)
+   nc.source = "GLORYS12"
+   nc.history = "%s: cice_ice_initial.py date=%s glorys_file=%s glorys_mask_file=%s archv=%s amin=%g hmax=%g" % (
+      datetime.datetime.now().isoformat(timespec="seconds"), nc.field_date,
+      args.glorys_file, args.glorys_mask_file, args.archv, amin, hmax)
    nc.close()
    logger.info("Wrote %s" % args.outfile)
 
@@ -351,27 +285,18 @@ if __name__ == "__main__":
                    option_string: Optional[str] = None) -> None:
          setattr(args, self.dest, datetime.datetime.strptime(values, "%Y-%m-%dT%H:%M:%S"))
 
-   parser = argparse.ArgumentParser(description="Create CICE ice_initial.nc from reanalysis sea ice fields")
+   parser = argparse.ArgumentParser(description="Create CICE ice_initial.nc from GLORYS12 sea ice fields")
    parser.add_argument("date", action=DateTimeParseAction, help="Initial time, format YYYY-mm-ddTHH:MM:SS")
    parser.add_argument("archv", help="HYCOM archive (without .a/.b) valid at date, used for sst/sss, e.g. nest/022/archv.1993_244_00")
    parser.add_argument("--kmt", required=True, help="CICE mask file, e.g. topo/kmt_TP2a0.10_04.nc")
    parser.add_argument("--griddir", default="topo", help="Directory with regional.grid.[ab] (default topo)")
-   parser.add_argument("--aice-source", choices=["glorys", "topaz", "piomas"], default="glorys")
-   parser.add_argument("--hi-source", choices=["glorys", "topaz", "piomas"], default="glorys")
-   parser.add_argument("--glorys-file", help="GLORYS12 daily file with siconc, sithick")
+   parser.add_argument("--glorys-file", required=True, help="GLORYS12 daily file with siconc, sithick")
    parser.add_argument("--glorys-mask-file", help="GLORYS12 physics file (with zos) on the same grid, for the land mask. " +
                        "Default: /nird/datapeak/NS9481K/MERCATOR_DATA/PHY/YYYY/MERCATOR-PHY-24-YYYY-MM-DD-12.nc")
-   parser.add_argument("--topaz-file", help="TOPAZ4b daily file with siconc, sithick")
-   parser.add_argument("--piomas-dir", default="/nird/datapeak/NS9481K/PIOMAS", help="Directory with PIOMAS_YYYY.nc")
    parser.add_argument("--amin", type=float, default=0.15, help="Minimum concentration (default 0.15)")
    parser.add_argument("--hmax", type=float, default=8.0, help="Maximum ice thickness in m (default 8)")
    parser.add_argument("-o", "--outfile", default="ice_initial.nc")
    args = parser.parse_args()
-   for src in (args.aice_source, args.hi_source):
-      if src == "glorys" and not args.glorys_file:
-         parser.error("--glorys-file is required for source glorys")
-      if src == "topaz" and not args.topaz_file:
-         parser.error("--topaz-file is required for source topaz")
    if args.glorys_mask_file is None:
       args.glorys_mask_file = args.date.strftime(
          "/nird/datapeak/NS9481K/MERCATOR_DATA/PHY/%Y/MERCATOR-PHY-24-%Y-%m-%d-12.nc")
