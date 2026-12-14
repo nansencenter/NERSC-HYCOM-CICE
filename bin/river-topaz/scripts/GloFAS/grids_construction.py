@@ -36,7 +36,9 @@ class Grids:
                  river_name=None,
                  Propagation_cleaning_step=True,
                  rradius = 80000,
-                 alongshoreradius = 200000):
+                 alongshoreradius = 200000,
+                 sigma=3,
+                 pointsource=False):
         """
         Contructor of the Grids class. It will create the differents grids (Agrids and GloFAS) using associated classes, add the necessary variables int the GloFAS grid, then run the interpolation
         and find the estuaries
@@ -92,7 +94,8 @@ class Grids:
             # self.dis_grid.isolate_river(river_name=river_name)
 
             self.dis_grid.propagate_river_plume(depth_grid=self.topaz_depth_grid,Propagation_cleaning_step=Propagation_cleaning_step,
-                                                rradius = rradius,alongshoreradius = alongshoreradius)
+                                                rradius = rradius,alongshoreradius = alongshoreradius,
+                                                sigma=sigma,pointsource=pointsource)
 
             self.dis_grid.check_total_fluxes()
 

@@ -6,6 +6,9 @@ import numpy as np
 import xarray as xr
 import pandas as pd
 from compute_discharge_NoUI import compute_discharge_noUI
+# bin/ holds river_spreading.py, shared with the AHYPE v4b river forcing
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..')))
+from river_spreading import SPREADING
 import abfile
 import logging
 import datetime
@@ -136,7 +139,8 @@ def create_river_forcing(input_dataset,start_date,end_date,topaz_grid_file,topaz
 
         grids = compute_discharge_noUI(river_data=daily_river_discharge,topaz_grid_file=topaz_grid_file,topaz_depth_file=topaz_depth_file,
                                        lazy_mode=lazy_mode,input_grids=input_grids,correct_GloFAS=correct_GloFAS,Edit_estuaries=Edit_estuaries,Propagation_cleaning_step=Propagation_cleaning_step,
-                                       rradius = rradius ,alongshoreradius = alongshoreradius)
+                                       rradius = rradius ,alongshoreradius = alongshoreradius,
+                                       sigma=sigma,pointsource=pointsource)
 
         day_cntr+=1
 
@@ -158,7 +162,7 @@ def create_river_forcing(input_dataset,start_date,end_date,topaz_grid_file,topaz
                foutfile=output_path+"riverh_{start}_{end}_{dtt}d".format(start=start_date[:10],end=end_date[:10],dtt=dt)
             ffile = abfile.ABFileRiverForcing(foutfile, "w", mask=True, idm=idm, jdm=jdm,
                 cline1="GloFAS v4.0",
-                cline2="river forcing (m/s)")
+                cline2="river forcing (m/s), spreading " + spreading)
 
             land_mask = grids.topaz_depth_grid.depth.mask.reshape((jdm, idm))
 
@@ -252,6 +256,9 @@ if __name__ == "__main__" :
                        help='Output record interval as fraction of a day (default 0.25 = 6-hourly, '
                             'required by HYCOM 2.2.98 where rivers must match the atmospheric forcing times; '
                             'use 1.0 = daily for HYCOM 2.3, priver=2, which interpolates between any records)')
+   parser.add_argument('--spreading',   choices=list(SPREADING), default='diffuse',
+                       help='spreading of each river mouth over nearby ocean cells (bin/river_spreading.py): '
+                            'pointsource, coastal (50/100 km) or diffuse (180/360 km, the default)')
 
    args = parser.parse_args()
    if args.dt <= 0. or args.dt > 1. or abs(1./args.dt - round(1./args.dt)) > 1e-6:
@@ -289,10 +296,14 @@ if __name__ == "__main__" :
    Propagation_cleaning_step=True #True to prevent river plume to extend beyond land 
                                   #(can create discontinuities)
 
-   rradius = 2*90000              #Radius for river plume propagation based on distance
-                                  # to shore [m]
-   alongshoreradius = 2*180000    #Radius for river plume propagation based on distance 
-                                  # to estuary [m]
+   # Spreading of each river mouth (--spreading, see bin/river_spreading.py): radii [m] and
+   # Gaussian smoothing [grid cells]; pointsource puts all the water in the mouth's cell
+   spreading = args.spreading
+   pointsource = SPREADING[spreading] is None
+   params = SPREADING[spreading] or SPREADING['diffuse']   # pointsource: placeholders, not used
+   rradius = params['rradius']                  # maximum distance to the coast [m]
+   alongshoreradius = params['alongshore']      # maximum distance to the estuary [m]
+   sigma = params['sigma']
 #---------------------------------------------------------------------------------------------
 
    river_forcing=create_river_forcing(input_dataset=input_dataset,
